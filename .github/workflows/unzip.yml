@@ -1,0 +1,43 @@
+name: unzip-layouts
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/unzip.yml'
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract js files to root
+        run: |
+          python3 - << 'PY'
+          import zipfile, pathlib, shutil, collections
+          zips=list(pathlib.Path('.').glob('*.zip'))
+          print('zips',zips)
+          out=pathlib.Path('_extract'); out.mkdir(exist_ok=True)
+          for z in zips:
+              with zipfile.ZipFile(z) as f:
+                  for n in f.namelist(): print(n)
+                  f.extractall(out)
+          js=[p for p in out.rglob('*.js') if '__MACOSX' not in p.parts]
+          print('js count',len(js))
+          names=collections.Counter(p.name for p in js)
+          for p in js:
+              dest=p.name if names[p.name]==1 else f"{p.parent.name}-{p.name}"
+              shutil.copyfile(p, dest)
+              print('copied',p,'->',dest)
+          shutil.rmtree(out)
+          for z in zips: z.unlink()
+          pathlib.Path('.github/workflows/unzip.yml').unlink()
+          PY
+      - name: Commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          git commit -m 'Extract 24 layout js files' || echo 'nothing to commit'
+          git push
